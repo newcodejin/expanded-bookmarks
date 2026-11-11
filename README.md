@@ -67,8 +67,3 @@ Manually: download `main.js`, `manifest.json` and `styles.css` from the release
 The UI follows Obsidian's core Bookmarks plugin.
 
 MIT.
-
-## Good Night
-
-If you run into any other problem, please send me an email.
-
