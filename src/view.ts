@@ -94,6 +94,10 @@ export class BookmarksView extends ItemView {
 		this.render();
 	}
 
+	async onClose(): Promise<void> {
+		this.endDrag();
+	}
+
 	private get root(): BmItem[] {
 		return this.plugin.data.root;
 	}
@@ -524,7 +528,7 @@ export class BookmarksView extends ItemView {
 			e.preventDefault();
 			// A touch long-press raises contextmenu too; ignore it, because the gesture code
 			// opens the menu itself when the press ends without moving
-			if (Date.now() - this.lastTouchAt < 1000) return;
+			if ((e as PointerEvent).pointerType === "touch" || this.menuTimer !== null || Date.now() - this.lastTouchAt < 1000) return;
 			this.showItemMenu({ x: e.clientX, y: e.clientY }, it);
 		});
 
@@ -541,6 +545,9 @@ export class BookmarksView extends ItemView {
 		// Left button only, and let the select-mode checkbox handle its own presses
 		if (e.pointerType === "mouse" && e.button !== 0) return;
 		if ((e.target as HTMLElement | null)?.closest("input")) return;
+		if (!e.isPrimary) return;
+		this.endDrag();
+		this.suppressNextClick = false;
 		const byTouch = e.pointerType !== "mouse";
 		if (byTouch) this.lastTouchAt = Date.now();
 		this.drag = {
@@ -556,7 +563,7 @@ export class BookmarksView extends ItemView {
 			row,
 		};
 		if (byTouch) {
-			this.pressTimer = window.setTimeout(() => {
+			this.pressTimer = row.win.setTimeout(() => {
 				this.pressTimer = null;
 				if (!this.drag) return;
 				this.drag.armed = true;
@@ -566,7 +573,7 @@ export class BookmarksView extends ItemView {
 				this.contentEl.addClass("sb-drag-active");
 			}, DRAG_HOLD_MS);
 			// Keep holding still, without dragging, and the item menu opens on its own
-			this.menuTimer = window.setTimeout(() => {
+			this.menuTimer = row.win.setTimeout(() => {
 				this.menuTimer = null;
 				const d = this.drag;
 				if (!d || d.active) return;
@@ -577,14 +584,14 @@ export class BookmarksView extends ItemView {
 				this.showItemMenu({ x: e.clientX, y: e.clientY }, item);
 			}, MENU_HOLD_MS);
 		}
-		document.addEventListener("pointermove", this.onPointerMove, { passive: false });
-		document.addEventListener("pointerup", this.onPointerUp);
-		document.addEventListener("pointercancel", this.onPointerUp);
+		row.doc.addEventListener("pointermove", this.onPointerMove, { passive: false });
+		row.doc.addEventListener("pointerup", this.onPointerUp);
+		row.doc.addEventListener("pointercancel", this.onPointerUp);
 		// Scrolling can only be stopped from touchmove: preventDefault on pointermove does
 		// nothing, and flipping touch-action mid-gesture comes too late — the browser decided
 		// when the finger landed. Without this the first move starts a scroll, which cancels
 		// the pointer stream and with it the drag.
-		if (byTouch) document.addEventListener("touchmove", this.onTouchMove, { passive: false });
+		if (byTouch) row.doc.addEventListener("touchmove", this.onTouchMove, { passive: false });
 	}
 
 	private onTouchMove = (e: TouchEvent): void => {
@@ -605,7 +612,7 @@ export class BookmarksView extends ItemView {
 			if (dist <= (e.pointerType === "mouse" ? MOUSE_DRAG_SLOP : TOUCH_DRAG_SLOP)) return;
 			// A real move means a drag, so stop waiting for the menu
 			if (this.menuTimer !== null) {
-				window.clearTimeout(this.menuTimer);
+				d.row.win.clearTimeout(this.menuTimer);
 				this.menuTimer = null;
 			}
 			d.active = true;
@@ -621,8 +628,9 @@ export class BookmarksView extends ItemView {
 
 	private onPointerUp = (e: PointerEvent): void => {
 		const d = this.drag;
-		if (!d) return;
-		const dropped = d.active ? this.dropTargetAt(e) : null;
+		if (!d || e.pointerId !== d.pointerId) return;
+		if (e.pointerType !== "mouse") this.lastTouchAt = Date.now();
+		const dropped = e.type === "pointerup" && d.active ? this.dropTargetAt(e) : null;
 		const dragId = d.id;
 		this.endDrag();
 		if (!dropped) return;
@@ -637,16 +645,18 @@ export class BookmarksView extends ItemView {
 	};
 
 	private endDrag(): void {
+		if (!this.drag) return;
+		const { row } = this.drag;
 		for (const timer of [this.pressTimer, this.menuTimer]) {
-			if (timer !== null) window.clearTimeout(timer);
+			if (timer !== null) row.win.clearTimeout(timer);
 		}
 		this.pressTimer = null;
 		this.menuTimer = null;
-		document.removeEventListener("pointermove", this.onPointerMove);
-		document.removeEventListener("pointerup", this.onPointerUp);
-		document.removeEventListener("pointercancel", this.onPointerUp);
-		document.removeEventListener("touchmove", this.onTouchMove);
-		this.drag?.row.removeClasses(["sb-dragging", "sb-press"]);
+		row.doc.removeEventListener("pointermove", this.onPointerMove);
+		row.doc.removeEventListener("pointerup", this.onPointerUp);
+		row.doc.removeEventListener("pointercancel", this.onPointerUp);
+		row.doc.removeEventListener("touchmove", this.onTouchMove);
+		row.removeClasses(["sb-dragging", "sb-press"]);
 		this.contentEl.removeClass("sb-drag-active");
 		this.clearDropMarks();
 		this.drag = null;
@@ -662,9 +672,9 @@ export class BookmarksView extends ItemView {
 	// A group has three zones — near the edges you drop between rows, in the middle you
 	// drop into the group. Other rows just split in half (before/after).
 	private dropTargetAt(e: PointerEvent): { item: BmItem; mode: DropMode; canReorder: boolean } | null {
-		const under = document.elementFromPoint(e.clientX, e.clientY);
-		const row = under instanceof HTMLElement ? under.closest(".sb-item") : null;
-		if (!(row instanceof HTMLElement)) return null;
+		const under = this.drag?.row.doc.elementFromPoint(e.clientX, e.clientY);
+		const row = under?.closest<HTMLElement>(".sb-item");
+		if (!row || !this.contentEl.contains(row)) return null;
 		const id = row.dataset.sbId;
 		if (!id || id === this.drag?.id) return null;
 		const item = findById(this.root, id);
@@ -683,8 +693,8 @@ export class BookmarksView extends ItemView {
 		this.clearDropMarks();
 		const hit = this.dropTargetAt(e);
 		if (!hit) return;
-		const row = this.contentEl.querySelector(`.sb-item[data-sb-id="${CSS.escape(hit.item.id)}"]`);
-		if (!(row instanceof HTMLElement)) return;
+		const row = this.contentEl.querySelector<HTMLElement>(`.sb-item[data-sb-id="${CSS.escape(hit.item.id)}"]`);
+		if (!row) return;
 		if (hit.mode === "into") row.addClass("sb-drop-into");
 		// No insertion line where reordering would be refused
 		else if (hit.canReorder) row.addClass(hit.mode === "after" ? "sb-drop-below" : "sb-drop-above");
@@ -692,8 +702,8 @@ export class BookmarksView extends ItemView {
 
 	// Scroll the list when the pointer is dragged near its top or bottom edge
 	private autoScroll(e: PointerEvent): void {
-		const tree = this.contentEl.querySelector(".sb-tree");
-		if (!(tree instanceof HTMLElement)) return;
+		const tree = this.contentEl.querySelector<HTMLElement>(".sb-tree");
+		if (!tree) return;
 		const box = tree.getBoundingClientRect();
 		const edge = 36;
 		if (e.clientY < box.top + edge) tree.scrollTop -= 12;
