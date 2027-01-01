@@ -390,6 +390,7 @@
 .sb-stats {
 	max-height: 70vh;
 	overflow-y: auto;
+	padding-right: 8px;
 }
 
 /* Leave room for the sheet's own title and padding, so the list scrolls to its real end */
@@ -420,6 +421,13 @@
 .sb-stats-card-label {
 	font-size: var(--font-ui-smaller);
 	color: var(--text-muted);
+}
+
+.sb-stats-date {
+	font-size: 0.85em;
+	margin-inline-start: 4px;
+	color: var(--text-muted);
+	font-weight: normal;
 }
 
 .sb-stats-section {

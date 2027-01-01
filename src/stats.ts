@@ -36,11 +36,7 @@ export class StatsModal extends SheetModal {
 			if (!rows.length) return false;
 			const max = Math.max(1, rows[0]?.n ?? 0);
 			for (const { label, n } of rows) {
-				const row = el.createDiv({ cls: "sb-stats-bar-row" });
-				row.createSpan({ cls: "sb-stats-bar-label", text: label, attr: { title: label } });
-				const track = row.createDiv({ cls: "sb-stats-bar-track" });
-				track.createDiv({ cls: "sb-stats-bar-fill" }).style.width = `${(n / max) * 100}%`;
-				row.createSpan({ cls: "sb-stats-bar-value", text: String(n) });
+				this.barRow(el, label, n, max);
 			}
 			return true;
 		});
@@ -61,6 +57,31 @@ export class StatsModal extends SheetModal {
 			}
 			return true;
 		});
+
+		const today = new Date();
+		const year = today.getFullYear();
+		const dateLabel = [year, String(today.getMonth() + 1).padStart(2, "0"), String(today.getDate()).padStart(2, "0")].join("-");
+		this.section(contentEl, T.statsPerMonth, (el) => {
+			const counts = new Array<number>(12).fill(0);
+			for (const bookmark of bookmarks) {
+				const added = new Date(bookmark.added);
+				if (added.getFullYear() === year) counts[added.getMonth()]++;
+			}
+			const max = Math.max(10, Math.ceil(Math.max(...counts) / 10) * 10);
+			counts.forEach((count, index) => {
+				const month = new Date(year, index, 1).toLocaleString("en", { month: "short" });
+				this.barRow(el, month, count, max);
+			});
+			return true;
+		}, dateLabel);
+	}
+
+	private barRow(parent: HTMLElement, label: string, count: number, max: number): void {
+		const row = parent.createDiv({ cls: "sb-stats-bar-row" });
+		row.createSpan({ cls: "sb-stats-bar-label", text: label, attr: { title: label } });
+		const track = row.createDiv({ cls: "sb-stats-bar-track" });
+		track.createDiv({ cls: "sb-stats-bar-fill" }).style.width = `${(count / max) * 100}%`;
+		row.createSpan({ cls: "sb-stats-bar-value", text: String(count) });
 	}
 
 	private card(parent: HTMLElement, label: string, value: string): void {
@@ -70,8 +91,9 @@ export class StatsModal extends SheetModal {
 	}
 
 	// When render returns false, show the "no data" placeholder
-	private section(parent: HTMLElement, title: string, render: (el: HTMLElement) => boolean): void {
-		parent.createEl("h4", { text: title });
+	private section(parent: HTMLElement, title: string, render: (el: HTMLElement) => boolean, dateLabel?: string): void {
+		const heading = parent.createEl("h4", { text: title });
+		if (dateLabel) heading.createSpan({ cls: "sb-stats-date", text: ` ${dateLabel}` });
 		const el = parent.createDiv({ cls: "sb-stats-section" });
 		if (!render(el)) el.createDiv({ cls: "sb-stats-muted", text: T.statsNoData });
 	}

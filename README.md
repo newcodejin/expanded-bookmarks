@@ -12,7 +12,7 @@ An expanded version of the Bookmarks. — moving, sorting, search filtering, and
 
 ## And more
 
-- **Statistics** — totals, and counts per group and per type
+- **Statistics** — totals, counts by group and type, and monthly counts for the current year
 - **New group** — add a bookmark group
 - **Mark bookmarked files in the file explorer** — a small bookmark icon next to bookmarked files and folders.
   ※ Works in the core file explorer

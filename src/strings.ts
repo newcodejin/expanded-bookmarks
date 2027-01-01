@@ -147,9 +147,10 @@ export const T = {
 	statsTotalFiles: "Total files (.md)",
 	statsTotal: "Total bookmarks",
 	statsGroups: "Groups",
-	statsByType: "By type",
+	statsByType: "Bookmarks by type",
 	statsTypeNames: { file: "Files", folder: "Folders", search: "Searches", url: "URLs", graph: "Graphs", group: "Groups" } as Record<string, string>,
 	statsPerGroup: "Bookmarks per group",
+	statsPerMonth: "Bookmarks per month",
 	statsNoData: "Nothing here yet",
 	cmdReveal: "Reveal active file in bookmarks",
 
